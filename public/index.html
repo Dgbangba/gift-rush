@@ -334,6 +334,10 @@ function connectWs(code) {
   const qs = new URLSearchParams({ room: code, name: myName() });
   if (me.token) qs.set("token", me.token);
   ws = new WebSocket(`${proto}//${location.host}/ws?${qs}`);
+  const thisWs = ws;
+  // If the upgrade hangs in CONNECTING (no open, no close), force a close so
+  // the failure counter advances and the polling fallback can take over.
+  setTimeout(() => { if (thisWs === ws && thisWs.readyState === 0) { try { thisWs.close(); } catch {} } }, 6000);
   ws.onopen = () => { wsFailures = 0; setConn("on", "Live"); };
   ws.onmessage = (ev) => {
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
