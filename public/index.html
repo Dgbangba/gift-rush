@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Gift Rush — real-time multiplayer holiday gift grab</title>
+<meta name="description" content="Gift Rush is a real-time multiplayer holiday game: grab gifts before your friends do. Powered by Netlify Server." />
+<style>
+  :root{
+    --bg:#0b1e3a; --bg2:#12305e; --card:#ffffff14; --card-border:#ffffff2b;
+    --ink:#f4f8ff; --muted:#b9cdf2; --gold:#ffd34d; --red:#ff5d6c; --green:#3ddc97;
+    --accent:#ffcf3f;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color:var(--ink); background:radial-gradient(1200px 700px at 50% -10%, #1d4a8f 0%, var(--bg2) 45%, var(--bg) 100%);
+    overflow-x:hidden;
+  }
+  #snow{position:fixed; inset:0; pointer-events:none; z-index:0}
+  .wrap{position:relative; z-index:1; max-width:980px; margin:0 auto; padding:18px 16px 40px}
+  header{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+  .logo{font-size:clamp(28px,5vw,44px); font-weight:900; letter-spacing:.5px}
+  .logo .rush{color:var(--gold)}
+  .tag{color:var(--muted); font-size:14px; margin-top:2px}
+  .pill{display:inline-flex; align-items:center; gap:6px; background:var(--card); border:1px solid var(--card-border);
+    padding:6px 12px; border-radius:999px; font-size:13px; color:var(--muted)}
+  .pill b{color:var(--ink)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#ffb020; box-shadow:0 0 8px #ffb020}
+  .dot.on{background:var(--green); box-shadow:0 0 8px var(--green)}
+  .dot.off{background:var(--red); box-shadow:0 0 8px var(--red)}
+  .card{background:var(--card); border:1px solid var(--card-border); border-radius:20px; padding:20px; margin-top:16px;
+    backdrop-filter:blur(6px)}
+  h2{margin:0 0 10px; font-size:22px}
+  p{color:var(--muted); line-height:1.55}
+  label{font-size:13px; color:var(--muted); display:block; margin:12px 0 6px}
+  input[type=text]{width:100%; padding:13px 14px; border-radius:12px; border:1px solid var(--card-border);
+    background:#0a1830cc; color:var(--ink); font-size:16px; outline:none}
+  input[type=text]:focus{border-color:var(--gold)}
+  .row{display:flex; gap:10px; flex-wrap:wrap}
+  .row > *{flex:1 1 160px}
+  button{cursor:pointer; border:0; border-radius:14px; padding:14px 18px; font-size:16px; font-weight:800;
+    transition:transform .08s ease, filter .15s ease}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.5; cursor:not-allowed}
+  .btn-primary{background:linear-gradient(180deg,#ffe27a,#ffb52e); color:#4a2c00; box-shadow:0 6px 20px #ffb52e44}
+  .btn-primary:hover{filter:brightness(1.05)}
+  .btn-ghost{background:#ffffff1a; color:var(--ink); border:1px solid var(--card-border)}
+  .btn-green{background:linear-gradient(180deg,#5ff0b3,#1fbf7f); color:#05351f}
+  .code-input{text-transform:uppercase; letter-spacing:4px; text-align:center; font-weight:900; font-size:22px}
+  .big-code{font-size:clamp(40px,9vw,64px); font-weight:900; letter-spacing:10px; text-align:center; color:var(--gold);
+    text-shadow:0 4px 24px #ffd34d55; margin:6px 0}
+  .players{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-top:12px}
+  .player{background:#0a1830aa; border:1px solid var(--card-border); border-radius:14px; padding:10px 12px}
+  .player.me{border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset}
+  .player .nm{font-weight:800; display:flex; justify-content:space-between; gap:8px}
+  .player .meta{color:var(--muted); font-size:12px; margin-top:3px}
+  .ready-tag{color:var(--green); font-weight:800; font-size:12px}
+  .wait-tag{color:#ffb020; font-weight:800; font-size:12px}
+  /* Game board */
+  #boardWrap{display:none}
+  .hud{display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; margin-bottom:10px}
+  .hud .stat{flex:1 1 120px; background:#0a1830aa; border:1px solid var(--card-border); border-radius:14px; padding:10px 12px; text-align:center}
+  .hud .stat .v{font-size:26px; font-weight:900}
+  .hud .stat .k{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px}
+  #board{position:relative; height:min(58vh,520px); min-height:340px; border-radius:20px; overflow:hidden;
+    background:linear-gradient(180deg,#0d2a57 0%, #0a1f42 60%, #081831 100%); border:1px solid var(--card-border)}
+  #board.surge{box-shadow:0 0 0 2px var(--gold) inset, 0 0 40px #ffd34d33}
+  .tree{position:absolute; bottom:6px; font-size:44px; opacity:.5; pointer-events:none}
+  .gift{position:absolute; transform:translate(-50%,-50%); background:none; border:0; padding:0; cursor:pointer;
+    font-size:clamp(34px,6vw,52px); line-height:1; animation:pop .18s ease-out; filter:drop-shadow(0 6px 10px #0009)}
+  .gift .val{position:absolute; left:50%; top:-14px; transform:translateX(-50%); font-size:12px; font-weight:900;
+    background:#0a1830dd; border:1px solid var(--card-border); color:var(--gold); padding:1px 7px; border-radius:999px; white-space:nowrap}
+  .gift.coal .val{color:var(--red)}
+  .gift.expiring{animation:blink .3s infinite alternate}
+  @keyframes pop{from{transform:translate(-50%,-50%) scale(.3)} to{transform:translate(-50%,-50%) scale(1)}}
+  @keyframes blink{from{opacity:1} to{opacity:.45}}
+  .float{position:absolute; transform:translate(-50%,-50%); font-weight:900; font-size:22px; pointer-events:none;
+    animation:rise .9s ease-out forwards; text-shadow:0 2px 8px #000}
+  @keyframes rise{from{opacity:1; margin-top:0} to{opacity:0; margin-top:-56px}}
+  .banner{position:absolute; left:50%; top:14px; transform:translateX(-50%); background:#ffd34d; color:#4a2c00;
+    font-weight:900; padding:8px 16px; border-radius:999px; font-size:15px; box-shadow:0 8px 24px #0008; display:none}
+  .countdown{position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:120px;
+    font-weight:900; color:var(--gold); text-shadow:0 10px 40px #000c; background:#06122acc; z-index:5}
+  .leader{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+  .leader .chip{background:#0a1830aa; border:1px solid var(--card-border); border-radius:999px; padding:6px 12px; font-size:13px}
+  .leader .chip.me{border-color:var(--gold)}
+  .leader .chip b{color:var(--gold)}
+  .emotes{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+  .emotes button{font-size:22px; padding:8px 12px; border-radius:12px}
+  .emote-pop{position:absolute; font-size:34px; animation:rise 1.4s ease-out forwards; pointer-events:none; z-index:6}
+  /* Podium */
+  .podium{display:flex; align-items:flex-end; justify-content:center; gap:12px; margin:18px 0 6px}
+  .pod{text-align:center; width:110px}
+  .pod .face{font-size:44px}
+  .pod .bar{border-radius:12px 12px 0 0; margin-top:6px; padding-top:8px; font-weight:900}
+  .pod.p1 .bar{background:linear-gradient(180deg,#ffe27a,#ffb52e); height:110px; color:#4a2c00}
+  .pod.p2 .bar{background:linear-gradient(180deg,#e8eefc,#aebfe0); height:78px; color:#24365e}
+  .pod.p3 .bar{background:linear-gradient(180deg,#ffc79a,#e08a4e); height:56px; color:#4a2c00}
+  table{width:100%; border-collapse:collapse; margin-top:10px}
+  td,th{padding:8px 10px; border-bottom:1px solid #ffffff1c; text-align:left; font-size:15px}
+  th{color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:1px}
+  .hidden{display:none !important}
+  .err{background:#ff5d6c22; border:1px solid #ff5d6c66; color:#ffd7db; padding:10px 14px; border-radius:12px; margin-top:12px}
+  footer{margin-top:26px; color:var(--muted); font-size:13px; line-height:1.6}
+  footer b{color:var(--ink)}
+  .howto{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:12px}
+  .howto .h{background:#0a1830aa; border:1px solid var(--card-border); border-radius:14px; padding:14px}
+  .howto .h .ic{font-size:26px}
+  .howto .h p{margin:6px 0 0; font-size:14px}
+  @media (max-width:560px){ .gift{font-size:40px} .countdown{font-size:84px} }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="logo">🎁 Gift <span class="rush">Rush</span></div>
+      <div class="tag">Real-time multiplayer holiday gift grab — fastest click wins.</div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+      <span class="pill"><span class="dot" id="connDot"></span><span id="connText">Not connected</span></span>
+      <button class="btn-ghost" id="soundBtn" style="padding:8px 12px; font-size:14px">🔊 Sound on</button>
+    </div>
+  </header>
+
+  <!-- HOME -->
+  <section id="home" class="card">
+    <h2>Play in seconds</h2>
+    <p>75-second rounds. Gifts drop on a shared board — tap one before anyone else to claim it.
+       ⭐ stars are worth 25, 🏆 golden gifts 50, 🪨 coal costs you 15. Three grabs in a row earns a combo bonus,
+       and watch for the mid-round <b style="color:var(--gold)">Sleigh Surge</b> when gifts rain down.</p>
+    <label for="nameInput">Your name</label>
+    <input type="text" id="nameInput" maxlength="16" placeholder="e.g. Snowy" autocomplete="off" />
+    <div style="height:14px"></div>
+    <div class="row">
+      <button class="btn-primary" id="quickBtn">⚡ Quick play</button>
+      <button class="btn-ghost" id="createBtn">Create private room</button>
+    </div>
+    <label for="codeInput">Join a friend's room</label>
+    <div class="row">
+      <input type="text" id="codeInput" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off" style="flex:1 1 140px" />
+      <button class="btn-green" id="joinBtn" style="flex:1 1 140px">Join room</button>
+    </div>
+    <div id="homeErr" class="err hidden"></div>
+    <div class="howto">
+      <div class="h"><div class="ic">🎁⭐🏆</div><p><b>Grab gifts</b> — first tap wins. The server settles every race, so no ties, no cheating.</p></div>
+      <div class="h"><div class="ic">🤖</div><p><b>Bots fill the room</b> — reindeer bots play alongside you, so it's fun even solo.</p></div>
+      <div class="h"><div class="ic">🔗</div><p><b>Share the room code</b> — friends join from anywhere, live, in the same round.</p></div>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="card hidden">
+    <h2>Room lobby</h2>
+    <p style="text-align:center; margin:0">Share this code with your friends:</p>
+    <div class="big-code" id="roomCode">····</div>
+    <div class="row">
+      <button class="btn-ghost" id="copyLinkBtn">📋 Copy invite link</button>
+      <button class="btn-ghost" id="leaveBtn">Leave room</button>
+    </div>
+    <div class="players" id="lobbyPlayers"></div>
+    <div style="height:14px"></div>
+    <button class="btn-primary" id="readyBtn" style="width:100%">✅ I'm ready — start when everyone's in</button>
+    <p id="lobbyHint" style="text-align:center">The round starts as soon as every human player is ready. Bots are always ready.</p>
+  </section>
+
+  <!-- GAME -->
+  <section id="boardWrap" class="card">
+    <div class="hud">
+      <div class="stat"><div class="v" id="hudTime">75</div><div class="k">Seconds left</div></div>
+      <div class="stat"><div class="v" id="hudScore">0</div><div class="k">Your score</div></div>
+      <div class="stat"><div class="v" id="hudStreak">×0</div><div class="k">Grab streak</div></div>
+      <div class="stat"><div class="v" id="hudRank">–</div><div class="k">Your rank</div></div>
+    </div>
+    <div id="board">
+      <div class="tree" style="left:8px">🎄</div>
+      <div class="tree" style="right:8px">🎄</div>
+      <div class="banner" id="surgeBanner">🛷 SLEIGH SURGE — gifts are raining!</div>
+      <div class="countdown" id="countdown">3</div>
+    </div>
+    <div class="leader" id="leaderboard"></div>
+    <div class="emotes" id="emotes">
+      <button class="btn-ghost" data-emote="🎄">🎄</button>
+      <button class="btn-ghost" data-emote="🔥">🔥</button>
+      <button class="btn-ghost" data-emote="😱">😱</button>
+      <button class="btn-ghost" data-emote="🎅">🎅</button>
+      <button class="btn-ghost" data-emote="❄️">❄️</button>
+      <button class="btn-ghost" data-emote="🏆">🏆</button>
+    </div>
+  </section>
+
+  <!-- PODIUM -->
+  <section id="podium" class="card hidden">
+    <h2 style="text-align:center" id="podiumTitle">🏆 Round over!</h2>
+    <div class="podium" id="podiumBars"></div>
+    <table>
+      <thead><tr><th>#</th><th>Player</th><th>Score</th><th>Grabs</th><th>🏆 Golden</th><th>🪨 Coal</th></tr></thead>
+      <tbody id="podiumRows"></tbody>
+    </table>
+    <div style="height:14px"></div>
+    <div class="row">
+      <button class="btn-primary" id="rematchBtn">🔁 Rematch</button>
+      <button class="btn-ghost" id="shareBtn">📣 Copy my result</button>
+      <button class="btn-ghost" id="podiumLeaveBtn">Leave</button>
+    </div>
+  </section>
+
+  <footer>
+    <b>Built with Netlify Server.</b> Gift Rush runs on a long-lived Netlify Server process: it holds every room in memory,
+    ticks the game 10× a second, arbitrates each gift claim so the fastest tap truly wins, plays the reindeer bots,
+    and streams live state to your browser over WebSockets. A request/response function can't do any of that — the game
+    needs a server that's still awake between your clicks. Built for Netlify Unwrapped (Track 1: holiday games).
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const els = {
+  home: $("home"), lobby: $("lobby"), boardWrap: $("boardWrap"), podium: $("podium"),
+  name: $("nameInput"), code: $("codeInput"), homeErr: $("homeErr"),
+  connDot: $("connDot"), connText: $("connText"),
+  roomCode: $("roomCode"), lobbyPlayers: $("lobbyPlayers"), readyBtn: $("readyBtn"), lobbyHint: $("lobbyHint"),
+  board: $("board"), hudTime: $("hudTime"), hudScore: $("hudScore"), hudStreak: $("hudStreak"), hudRank: $("hudRank"),
+  leaderboard: $("leaderboard"), countdown: $("countdown"), surgeBanner: $("surgeBanner"),
+  podiumTitle: $("podiumTitle"), podiumBars: $("podiumBars"), podiumRows: $("podiumRows"),
+};
+
+let me = { id: null, token: localStorage.getItem("gr-token") || null, name: localStorage.getItem("gr-name") || "" };
+let roomCode = null;
+let ws = null;
+let state = null;
+let mode = "ws"; // ws | poll
+let pollTimer = null;
+let wsFailures = 0;
+let clockOffset = 0; // serverNow - clientNow
+let giftEls = new Map();
+let soundOn = true;
+let audioCtx = null;
+
+els.name.value = me.name;
+const params = new URLSearchParams(location.search);
+if (params.get("room")) els.code.value = params.get("room").toUpperCase();
+
+function setConn(kind, text) {
+  els.connDot.className = "dot" + (kind === "on" ? " on" : kind === "off" ? " off" : "");
+  els.connText.textContent = text;
+}
+function showErr(msg) {
+  els.homeErr.textContent = msg;
+  els.homeErr.classList.toggle("hidden", !msg);
+}
+function show(screen) {
+  for (const s of [els.home, els.lobby, els.boardWrap, els.podium]) s.classList.add("hidden");
+  screen.classList.remove("hidden");
+}
+function myName() {
+  const n = els.name.value.trim().slice(0, 16) || "Player";
+  me.name = n;
+  localStorage.setItem("gr-name", n);
+  return n;
+}
+
+// ------------------------------------------------------------ sound ---
+function beep(freq, dur = 0.09, type = "sine", gain = 0.12) {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch {}
+}
+const sounds = {
+  claim: () => beep(740, 0.08, "triangle"),
+  golden: () => { beep(880, 0.1, "triangle"); setTimeout(() => beep(1320, 0.14, "triangle"), 70); },
+  coal: () => beep(140, 0.16, "sawtooth", 0.08),
+  count: () => beep(520, 0.07, "sine"),
+  go: () => beep(1040, 0.16, "triangle"),
+  win: () => [660, 880, 1100, 1320].forEach((f, i) => setTimeout(() => beep(f, 0.14, "triangle"), i * 110)),
+};
+$("soundBtn").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+});
+
+// ------------------------------------------------------------ snow ---
+(function snow() {
+  const c = $("snow"), ctx = c.getContext("2d");
+  let flakes = [];
+  function resize() {
+    c.width = innerWidth; c.height = innerHeight;
+    flakes = Array.from({ length: Math.min(140, innerWidth / 9) }, () => ({
+      x: Math.random() * c.width, y: Math.random() * c.height,
+      r: 1 + Math.random() * 2.6, s: 0.4 + Math.random() * 1.1, drift: Math.random() * Math.PI * 2,
+    }));
+  }
+  resize(); addEventListener("resize", resize);
+  (function frame(t) {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    for (const f of flakes) {
+      f.y += f.s; f.x += Math.sin(t / 900 + f.drift) * 0.4;
+      if (f.y > c.height + 4) { f.y = -4; f.x = Math.random() * c.width; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  })(0);
+})();
+
+// ------------------------------------------------------------ transport ---
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: body ? { "content-type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function connectWs(code) {
+  mode = "ws";
+  setConn("", "Connecting…");
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const qs = new URLSearchParams({ room: code, name: myName() });
+  if (me.token) qs.set("token", me.token);
+  ws = new WebSocket(`${proto}//${location.host}/ws?${qs}`);
+  ws.onopen = () => { wsFailures = 0; setConn("on", "Live"); };
+  ws.onmessage = (ev) => {
+    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === "welcome") {
+      me.id = msg.playerId; me.token = msg.token;
+      localStorage.setItem("gr-token", me.token);
+      applyState(msg.state, []);
+    } else if (msg.type === "state") {
+      applyState(msg.state, msg.events || []);
+    } else if (msg.type === "claimResult") {
+      if (msg.ok) sounds.claim();
+    } else if (msg.type === "emote") {
+      showEmote(msg.emote);
+    } else if (msg.type === "error") {
+      showErr(msg.error); leaveToHome(false);
+    }
+  };
+  ws.onclose = () => {
+    if (!roomCode) return;
+    wsFailures++;
+    if (wsFailures >= 2) { startPolling(); return; }
+    setConn("", "Reconnecting…");
+    setTimeout(() => { if (roomCode && mode === "ws") connectWs(roomCode); }, 1200);
+  };
+  ws.onerror = () => { try { ws.close(); } catch {} };
+}
+
+async function startPolling() {
+  mode = "poll";
+  setConn("on", "Live (compatibility mode)");
+  try {
+    const joined = await api(`/api/rooms/${roomCode}/join`, { name: myName(), token: me.token });
+    me.id = joined.playerId; me.token = joined.token;
+    localStorage.setItem("gr-token", me.token);
+    applyState(joined.state, []);
+  } catch (e) { showErr(e.message); leaveToHome(false); return; }
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const { state: s } = await api(`/api/rooms/${roomCode}/state`);
+      applyState(s, []);
+    } catch {}
+  }, 500);
+}
+
+function sendAction(action, payload = {}) {
+  if (mode === "ws" && ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: action, ...payload }));
+    return Promise.resolve();
+  }
+  // Polling-mode equivalents
+  if (action === "claim") return api(`/api/rooms/${roomCode}/claim`, { playerId: me.id, giftId: payload.giftId }).then((r) => { if (r.ok) sounds.claim(); });
+  if (action === "ready") return api(`/api/rooms/${roomCode}/ready`, { playerId: me.id }).then((r) => applyState(r.state, []));
+  if (action === "start") return api(`/api/rooms/${roomCode}/start`, {}).then((r) => applyState(r.state, []));
+  return Promise.resolve();
+}
+
+// ------------------------------------------------------------ state -> UI ---
+function applyState(s, events) {
+  if (!s) return;
+  state = s;
+  clockOffset = s.now - Date.now();
+  roomCode = s.code;
+  els.roomCode.textContent = s.code;
+
+  for (const ev of events) handleEvent(ev);
+
+  if (s.phase === "lobby") {
+    show(els.lobby);
+    renderLobby(s);
+  } else if (s.phase === "countdown" || s.phase === "playing") {
+    show(els.boardWrap);
+    renderGame(s);
+  } else if (s.phase === "podium") {
+    show(els.podium);
+    renderPodium(s);
+  }
+}
+
+function handleEvent(ev) {
+  if (ev.type === "claim") {
+    const gift = giftEls.get(ev.giftId);
+    if (gift) {
+      floatText(gift, ev.points > 0 ? `+${ev.points}` : `${ev.points}`, ev.points > 0 ? "var(--gold)" : "var(--red)");
+      if (ev.playerId === me.id) {
+        if (ev.kind === "golden") sounds.golden();
+        else if (ev.kind === "coal") sounds.coal();
+      }
+    }
+  } else if (ev.type === "podium") {
+    if (ev.winnerId === me.id) sounds.win();
+  } else if (ev.type === "surge") {
+    sounds.go();
+  }
+}
+
+function renderLobby(s) {
+  els.lobbyPlayers.innerHTML = s.players.map((p) => `
+    <div class="player ${p.id === me.id ? "me" : ""}">
+      <div class="nm"><span>${p.isBot ? "🦌" : "🧑"} ${escapeHtml(p.name)}</span>
+      <span class="${p.ready ? "ready-tag" : "wait-tag"}">${p.ready ? "READY" : "…"}</span></div>
+      <div class="meta">${p.isBot ? "Reindeer bot" : p.connected ? "Connected" : "Reconnecting…"}${p.id === me.id ? " · you" : ""}</div>
+    </div>`).join("");
+  const mine = s.players.find((p) => p.id === me.id);
+  els.readyBtn.disabled = !!(mine && mine.ready);
+  els.readyBtn.textContent = mine && mine.ready ? "✅ Ready — waiting for everyone…" : "✅ I'm ready — start when everyone's in";
+}
+
+function renderGame(s) {
+  const now = Date.now() + clockOffset;
+  const mine = s.players.find((p) => p.id === me.id);
+  const ranked = [...s.players].sort((a, b) => b.score - a.score);
+  const myRank = ranked.findIndex((p) => p.id === me.id) + 1;
+
+  if (s.phase === "countdown") {
+    const secs = Math.max(1, Math.ceil((s.phaseEndsAt - now) / 1000));
+    els.countdown.style.display = "flex";
+    if (els.countdown.textContent !== String(secs)) { els.countdown.textContent = secs; sounds.count(); }
+    els.hudTime.textContent = "75";
+  } else {
+    if (els.countdown.style.display !== "none") { els.countdown.style.display = "none"; sounds.go(); }
+    els.hudTime.textContent = Math.max(0, Math.ceil((s.roundEndsAt - now) / 1000));
+  }
+  els.hudScore.textContent = mine ? mine.score : 0;
+  els.hudStreak.textContent = "×" + (mine ? mine.streak : 0);
+  els.hudRank.textContent = myRank ? `#${myRank}` : "–";
+  els.board.classList.toggle("surge", !!s.surging);
+  els.surgeBanner.style.display = s.surging ? "block" : "none";
+
+  // Sync gift elements
+  const seen = new Set();
+  for (const g of s.gifts) {
+    seen.add(g.id);
+    let el = giftEls.get(g.id);
+    if (!el) {
+      el = document.createElement("button");
+      el.className = "gift" + (g.kind === "coal" ? " coal" : "");
+      el.style.left = g.x + "%";
+      el.style.top = g.y + "%";
+      el.innerHTML = `${g.emoji}<span class="val">${g.value > 0 ? "+" : ""}${g.value}</span>`;
+      el.setAttribute("aria-label", `${g.kind} worth ${g.value} points`);
+      el.addEventListener("pointerdown", (e) => { e.preventDefault(); sendAction("claim", { giftId: g.id }); });
+      els.board.appendChild(el);
+      giftEls.set(g.id, el);
+    }
+    el.classList.toggle("expiring", g.expiresAt - now < 900);
+  }
+  for (const [id, el] of giftEls) {
+    if (!seen.has(id)) { el.remove(); giftEls.delete(id); }
+  }
+
+  els.leaderboard.innerHTML = ranked.map((p, i) =>
+    `<span class="chip ${p.id === me.id ? "me" : ""}">${i + 1}. ${p.isBot ? "🦌" : "🧑"} ${escapeHtml(p.name)} <b>${p.score}</b></span>`).join("");
+}
+
+function renderPodium(s) {
+  const ranked = [...s.players].sort((a, b) => b.score - a.score || b.claims - a.claims);
+  const winner = ranked[0];
+  els.podiumTitle.textContent = winner
+    ? (winner.id === me.id ? "🏆 You win the Gift Rush!" : `🏆 ${winner.name} wins the Gift Rush!`)
+    : "🏆 Round over!";
+  const order = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
+  const cls = { 0: "p1", 1: "p2", 2: "p3" };
+  els.podiumBars.innerHTML = order.map((p) => {
+    const place = ranked.indexOf(p);
+    return `<div class="pod ${cls[place]}"><div class="face">${place === 0 ? "👑" : p.isBot ? "🦌" : "🧑"}</div>
+      <div style="font-weight:800">${escapeHtml(p.name)}</div><div class="bar">${p.score}</div></div>`;
+  }).join("");
+  els.podiumRows.innerHTML = ranked.map((p, i) => `
+    <tr${p.id === me.id ? ' style="color:var(--gold); font-weight:800"' : ""}>
+      <td>${i + 1}</td><td>${p.isBot ? "🦌" : "🧑"} ${escapeHtml(p.name)}${p.id === me.id ? " (you)" : ""}</td>
+      <td><b>${p.score}</b></td><td>${p.claims}</td><td>${p.goldenClaims}</td><td>${p.coalHits}</td></tr>`).join("");
+}
+
+function floatText(anchorEl, text, color) {
+  const f = document.createElement("div");
+  f.className = "float";
+  f.textContent = text;
+  f.style.color = color;
+  f.style.left = anchorEl.style.left;
+  f.style.top = anchorEl.style.top;
+  els.board.appendChild(f);
+  setTimeout(() => f.remove(), 950);
+}
+function showEmote(emote) {
+  const f = document.createElement("div");
+  f.className = "emote-pop";
+  f.textContent = emote;
+  f.style.left = 10 + Math.random() * 80 + "%";
+  f.style.top = 55 + Math.random() * 25 + "%";
+  els.board.appendChild(f);
+  setTimeout(() => f.remove(), 1450);
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// ------------------------------------------------------------ actions ---
+async function enterRoom(code) {
+  showErr("");
+  roomCode = code.toUpperCase();
+  history.replaceState(null, "", `?room=${roomCode}`);
+  connectWs(roomCode);
+  show(els.lobby);
+  els.roomCode.textContent = roomCode;
+}
+
+$("quickBtn").addEventListener("click", async () => {
+  try { const { code } = await api("/api/quickplay", {}); enterRoom(code); }
+  catch (e) { showErr(e.message); }
+});
+$("createBtn").addEventListener("click", async () => {
+  try { const { code } = await api("/api/rooms", {}); enterRoom(code); }
+  catch (e) { showErr(e.message); }
+});
+$("joinBtn").addEventListener("click", () => {
+  const code = els.code.value.trim().toUpperCase();
+  if (code.length !== 4) { showErr("Enter the 4-letter room code."); return; }
+  enterRoom(code);
+});
+els.code.addEventListener("keydown", (e) => { if (e.key === "Enter") $("joinBtn").click(); });
+
+els.readyBtn.addEventListener("click", () => sendAction("ready"));
+$("rematchBtn").addEventListener("click", () => sendAction("ready"));
+$("copyLinkBtn").addEventListener("click", async () => {
+  const link = `${location.origin}${location.pathname}?room=${roomCode}`;
+  try { await navigator.clipboard.writeText(link); $("copyLinkBtn").textContent = "✅ Link copied!"; }
+  catch { $("copyLinkBtn").textContent = link; }
+  setTimeout(() => ($("copyLinkBtn").textContent = "📋 Copy invite link"), 2000);
+});
+$("shareBtn").addEventListener("click", async () => {
+  if (!state) return;
+  const ranked = [...state.players].sort((a, b) => b.score - a.score);
+  const mine = ranked.find((p) => p.id === me.id);
+  const rank = ranked.findIndex((p) => p.id === me.id) + 1;
+  const text = `🎁 Gift Rush: I scored ${mine ? mine.score : 0} and finished #${rank} of ${ranked.length}! Think you can beat me? ${location.origin}${location.pathname}?room=${roomCode}`;
+  try { await navigator.clipboard.writeText(text); $("shareBtn").textContent = "✅ Copied!"; }
+  catch { $("shareBtn").textContent = text; }
+  setTimeout(() => ($("shareBtn").textContent = "📣 Copy my result"), 2000);
+});
+$("emotes").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-emote]");
+  if (!b) return;
+  if (mode === "ws" && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "emote", emote: b.dataset.emote }));
+  showEmote(b.dataset.emote);
+});
+
+function leaveToHome(clearUrl = true) {
+  roomCode = null;
+  clearInterval(pollTimer);
+  if (ws) { try { ws.close(); } catch {} ws = null; }
+  for (const el of giftEls.values()) el.remove();
+  giftEls.clear();
+  setConn("off", "Not connected");
+  if (clearUrl) history.replaceState(null, "", location.pathname);
+  show(els.home);
+}
+$("leaveBtn").addEventListener("click", () => leaveToHome());
+$("podiumLeaveBtn").addEventListener("click", () => leaveToHome());
+
+// Local timer smoothing between server broadcasts
+setInterval(() => {
+  if (state && (state.phase === "playing" || state.phase === "countdown")) renderGame(state);
+}, 250);

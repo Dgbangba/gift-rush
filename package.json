@@ -1,0 +1,21 @@
+{
+  "name": "gift-rush",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gift Rush — a real-time multiplayer holiday gift-grab game powered by Netlify Server",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node test/engine.test.mjs && node test/integration.mjs",
+    "dev": "node test/dev-server.mjs"
+  },
+  "dependencies": {
+    "@netlify/server": "^0.1.6",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "netlify-cli": "^27.23.1"
+  }
+}
